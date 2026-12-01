@@ -60,7 +60,7 @@ Repositorio: <https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-gr
 | [salidas/R6_credenciales_oidc.txt](evidencias/salidas/R6_credenciales_oidc.txt) | Credenciales: AWS por OIDC (sin claves) y Databricks en GitHub Secrets |
 | [salidas/R6_R8_recursos_aws.txt](evidencias/salidas/R6_R8_recursos_aws.txt) | Imagen en ECR y Lambdas desplegadas |
 | [31](evidencias/31.%20R6%20-%20Workflow%20de%20entrenamiento%20en%20GitHub%20Actions.png) | `train.yml` disparado por push a `develop`: 3 jobs en verde y resumen (LightGBM, AUC 0.8363, v4 `challenger`) |
-| 32 *(pendiente)* | Captura de la ejecución de **CD** (`cd.yml`) al integrar a `master`, con la prueba de humo |
+| [Ejecución 46698809217](https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-grupo3/actions/runs/46698809217) · [salida](evidencias/salidas/R6_cd_workflow.txt) | **CD** (`cd.yml`) al integrar a `master` el 2026-12-01: pruebas → validación del champion → imagen en ECR → despliegue de las 2 Lambdas → prueba de humo (`/health` ok, `prob_fuga=0.639375` con el modelo v2, entrada inválida → 422). El primer intento falló al asumir el rol en el job con environment `produccion`; se corrigió la trust policy y el reintento pasó |
 
 ## R7. Inferencia batch en AWS con scheduling
 
@@ -69,6 +69,7 @@ Repositorio: <https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-gr
 | [11](evidencias/11.%20R7%20-%20Resultado%20de%20la%20ejecuci%C3%B3n%20en%20batch.png), [11.1](evidencias/11.1%20R7%20-%20Scores%20obtenidos%20en%20el%20batch.png), [26](evidencias/26.%20R7%20-%20Run%20batch%20con%20linaje%20de%20datos.png)–[29](evidencias/29.%20R7%20-%20Scores%20versionados%20en%20S3.png) | Batch con el modelo del Registry y scores en S3 (etapa local) |
 | [salidas/R7_schedule_eventbridge.txt](evidencias/salidas/R7_schedule_eventbridge.txt) | Schedule `bank-attrition-batch-mensual`: `cron(0 6 1 * ? *)` en America/Lima |
 | [salidas/R7_cloudwatch_batch.txt](evidencias/salidas/R7_cloudwatch_batch.txt) | **Ejecución automática** lanzada por EventBridge Scheduler el 2026-11-25 a las 01:42 UTC: 14 000 clientes scoreados en 14.5 s, logs en CloudWatch |
+| [salidas/R7_cloudwatch_batch_2026-12-01.txt](evidencias/salidas/R7_cloudwatch_batch_2026-12-01.txt) | **Ejecución automática mensual** por el cron real (día 1, 06:00 America/Lima) el 2026-12-01: 14 000 clientes, PSI 0.0008, 18 s |
 | [salidas/R7_R9_salidas_s3.txt](evidencias/salidas/R7_R9_salidas_s3.txt) | `scores.csv` versionado en S3 con id, probabilidad, decil, segmento, fecha y versión del modelo |
 | [33](evidencias/33.%20R7%20-%20Schedule%20mensual%20en%20EventBridge.png) | Schedule `bank-attrition-batch-mensual` habilitado, con destino la Lambda `bank-attrition-batch` |
 | [34](evidencias/34.%20R7%20-%20Logs%20del%20batch%20en%20CloudWatch.png) | Log group `/aws/lambda/bank-attrition-batch` con el stream de la ejecución automática (contenido en [R7_cloudwatch_batch.txt](evidencias/salidas/R7_cloudwatch_batch.txt)) |
@@ -99,5 +100,4 @@ Repositorio: <https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-gr
 
 ## Pendientes
 
-- Ejecución de `cd.yml` al integrar a `master`.
 - Informe técnico en PDF.
