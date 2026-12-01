@@ -1,0 +1,11 @@
+# R7 - Ejecución AUTOMÁTICA MENSUAL del batch (EventBridge Scheduler, cron del día 1 a las 06:00 America/Lima)
+# Log group: /aws/lambda/bank-attrition-batch
+
+2026-12-01T11:00:10Z  START RequestId: 3f6b0ea8-b04b-40f7-a10d-4f72670dfd56 Version: $LATEST
+2026-12-01T11:00:17Z  [INFO]	2026-12-01T11:00:17.303Z	3f6b0ea8-b04b-40f7-a10d-4f72670dfd56	Evento: {"origen": "eventbridge-scheduler"}
+2026-12-01T11:00:18Z  oot: (14000, 102) -> s3://mlops-bank-attrition-grupo3-484815418393/features/202611/oot.parquet (version aAjd8Bc4w.w8YspUpTPNCBOQi0vI7mVo)
+2026-12-01T11:00:28Z  Scores: s3://mlops-bank-attrition-grupo3-484815418393/scores/202408/scores.csv (14000 clientes, modelo v2)
+2026-12-01T11:00:28Z  Drift: s3://mlops-bank-attrition-grupo3-484815418393/monitoring/202408/psi_variables.csv
+2026-12-01T11:00:28Z  PSI score: 0.0008 (estable) | variables en alerta/crítico: 0
+2026-12-01T11:00:28Z  END RequestId: 3f6b0ea8-b04b-40f7-a10d-4f72670dfd56
+2026-12-01T11:00:28Z  REPORT RequestId: 3f6b0ea8-b04b-40f7-a10d-4f72670dfd56	Duration: 18272.98 ms	Billed Duration: 18349 ms	Memory Size: 3008 MB	Max Memory Used: 929 MB	Init Duration: 75.33 ms

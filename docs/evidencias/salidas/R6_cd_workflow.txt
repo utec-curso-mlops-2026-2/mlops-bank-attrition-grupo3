@@ -1,0 +1,30 @@
+# R6 - Despliegue continuo (cd.yml) al integrar a master
+# https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-grupo3/actions/runs/46698809217
+# Intento 1: falló al asumir el rol OIDC en el job con environment 'produccion' (trust policy sin ese subject).
+# Intento 2: éxito tras agregar el subject environment:produccion a la trust policy.
+
+
+✓ master Despliegue (CD) · 46698809217 (Attempt #2)
+Triggered via push about 3 minutes ago
+
+JOBS
+✓ Desplegar API y batch in 1m21s (ID 142830146254)
+✓ Lint y pruebas in 1m16s (ID 142830149027)
+✓ Construir y publicar imagen in 2m6s (ID 142830149645)
+✓ Validar modelo champion in 1m12s (ID 142830231625)
+✓ Prueba posterior al despliegue in 49s (ID 142831179941)
+
+ARTIFACTS
+prueba-humo-46698809217
+
+For more information about a job, try: gh run view --job=<job-id>
+View this run on GitHub: https://github.com/utec-curso-mlops-2026-2/mlops-bank-attrition-grupo3/actions/runs/46698809217/attempts/2
+
+## Despliegue y prueba de humo (log del job)
+Actualizando bank-attrition-api
+Actualizando bank-attrition-batch
+API_URL=https://pogsqiglzkxpvjojqncmtxchse0xaswn.lambda-url.us-east-2.on.aws/
+SCHEDULE=bank-attrition-batch-mensual (cron(0 6 1 * ? *) America/Lima)
+{"status":"ok","model_name":"workspace.bank_attrition.attrition_model","model_version":"2"}
+OK: prob_fuga=0.639375 con el modelo v2
+Request inválido -> HTTP 422
