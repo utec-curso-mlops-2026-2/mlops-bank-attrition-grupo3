@@ -20,7 +20,7 @@ Los recursos de despliegue (Lambda, ECR, ECS, Scheduler, logs) usan el prefijo `
 
 ## Políticas
 
-- [iam/github-actions-trust.json](iam/github-actions-trust.json) define quién puede asumir el rol (OIDC de GitHub, repositorio y ramas). La organización usa el formato *immutable subject* de GitHub (`repo:<org>@<org_id>/<repo>@<repo_id>:ref:...`); se consulta con `gh api repos/<org>/<repo>/actions/oidc/customization/sub`.
+- [iam/github-actions-trust.json](iam/github-actions-trust.json) define quién puede asumir el rol (OIDC de GitHub, repositorio y ramas). La organización usa el formato *immutable subject* de GitHub (`repo:<org>@<org_id>/<repo>@<repo_id>:ref:...`); se consulta con `gh api repos/<org>/<repo>/actions/oidc/customization/sub`. Además de `master` y `develop`, se acepta el subject `environment:produccion`, porque el job de despliegue de `cd.yml` usa ese environment y en ese caso GitHub emite el token con `environment:<nombre>` en lugar de la rama.
 - [iam/github-actions-permissions.json](iam/github-actions-permissions.json) define qué puede hacer el rol.
 
 ## Despliegue de la inferencia
