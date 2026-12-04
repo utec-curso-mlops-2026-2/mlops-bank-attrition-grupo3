@@ -330,7 +330,7 @@ Para probarla en local se reemplaza la URL por `http://localhost:8000`.
 |---|---|---|
 | Renzo Ravelli Altamirano | `Senzouz` | Data Scientist / ML Engineer: exploración, features, modelado y tracking en MLflow, inferencia batch, API y monitoreo de drift |
 | Carlos Lazaro | `clazzarlos` | MLOps / Cloud Engineer: versionamiento de datos en S3, infraestructura AWS, CI/CD con GitHub Actions y despliegue en Lambda |
-| Manuel Reyes Quispe | `ManuelReyes10` | Documentación y arquitectura: README, diagrama, decisiones técnicas e informe técnico |
+| Manuel Reyes Quispe | `ManuelReyes10` | Data Scientist – Interpretación y comunicación de resultados: análisis de métricas del modelo (AUC, Gini, KS, lift) y su traducción a impacto de negocio, interpretación del monitoreo de drift, README, documentación de arquitectura y decisiones técnicas, e informe técnico final |
 | Alvaro Tauma Salvador | `alcetasa` | Monitoreo y evidencias: plan de model/concept drift, anexo de evidencias y demo |
 
 ---
