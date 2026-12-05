@@ -177,6 +177,19 @@ aws lambda invoke --function-name bank-attrition-batch --cli-read-timeout 900 \
   --payload '{"origen":"manual"}' --cli-binary-format raw-in-base64-out salida.json
 ```
 
+**Prueba del monitor con lotes sintéticos de drift.** Los lotes de Kaggle (versión 3) se copian tal
+cual a `s3://<bucket>/raw/drift_lotes/`. El módulo puntúa cada mes con el `champion`, compara las
+entradas contra sep–nov 2024 y, con las etiquetas disponibles a la fecha indicada, el desempeño
+contra dic 2024. Detalle y resultados en [docs/monitoreo.md](docs/monitoreo.md#21-prueba-del-monitor-con-lotes-sintéticos).
+
+```bash
+python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-05-01
+# o en AWS, con la misma Lambda del batch:
+aws lambda invoke --function-name bank-attrition-batch --cli-read-timeout 900 \
+  --payload '{"modo":"drift_lotes","fecha_evaluacion":"2025-05-01"}' \
+  --cli-binary-format raw-in-base64-out salida.json
+```
+
 ### 5.4 Inferencia online (API)
 
 ```bash
@@ -330,7 +343,7 @@ Para probarla en local se reemplaza la URL por `http://localhost:8000`.
 |---|---|---|
 | Renzo Ravelli Altamirano | `Senzouz` | Data Scientist / ML Engineer: exploración, features, modelado y tracking en MLflow, inferencia batch, API y monitoreo de drift |
 | Carlos Lazaro | `clazzarlos` | MLOps / Cloud Engineer: versionamiento de datos en S3, infraestructura AWS, CI/CD con GitHub Actions y despliegue en Lambda |
-| Manuel Reyes Quispe | `ManuelReyes10` | Documentación y arquitectura: README, diagrama, decisiones técnicas e informe técnico |
+| Manuel Reyes Quispe | `ManuelReyes10` | Data Scientist – Interpretación y comunicación de resultados: análisis de métricas del modelo (AUC, Gini, KS, lift) y su traducción a impacto de negocio, interpretación del monitoreo de drift, README, documentación de arquitectura y decisiones técnicas, e informe técnico final |
 | Alvaro Tauma Salvador | `alcetasa` | Monitoreo y evidencias: plan de model/concept drift, anexo de evidencias y demo |
 
 ---

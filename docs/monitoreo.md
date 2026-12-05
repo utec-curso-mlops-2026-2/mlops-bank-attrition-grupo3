@@ -43,6 +43,39 @@ Cada ejecución del batch mensual (Lambda `bank-attrition-batch`, lanzada por Ev
 
 El data drift solo indica que **la población cambió**. No dice si el modelo **sigue acertando**. Para eso hacen falta las etiquetas.
 
+### 2.1 Prueba del monitor con lotes sintéticos
+
+Los docentes publicaron lotes simulados (Kaggle, versión 3: `Lote_1_Sep-Dic_2024.xlsx`, `Lote_2_Ene-Feb_2025.xlsx` y la guía `Guia_drift_attrition.docx`) con 1.200 clientes por mes y sus etiquetas, que llegan dos meses después del corte (`FECHA_DISPONIBLE`). El módulo [`drift_lotes.py`](../src/bank_attrition/drift_lotes.py) los procesa así:
+
+1. Calcula las features de cada mes con el mismo código del pipeline y las puntúa con el modelo `champion` del Registry, sin reentrenarlo.
+2. Usa **septiembre–noviembre 2024 como referencia** de las entradas y **diciembre como control** para las etiquetas.
+3. **Al puntuar** (sin etiquetas): PSI de todas las variables y del score, cambio del % de clientes de provincia en puntos porcentuales (umbral 10 pp) y prueba KS de los accesos al canal 2 (p < 0.01).
+4. **Con etiquetas**: solo usa las disponibles a la fecha de evaluación. Calcula tasa real, probabilidad media, AUC, captura del top 10 % y tasa de fuga por rango de antigüedad, y las compara con diciembre.
+5. Guarda `resumen.csv`, `alertas.csv`, `psi_variables.csv` y `tasa_antiguedad.csv` en `s3://<bucket>/monitoring/drift_lotes/<fecha_evaluacion>/`, registra un run `drift_lotes_<fecha>` en MLflow y, si existe el topic `ALERTAS_SNS_TOPIC_ARN`, envía un correo con las alertas críticas.
+
+```bash
+python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-05-01
+```
+
+**Resultados con el `champion` v2** (fecha de evaluación 2025-05-01, con todas las etiquetas de los lotes 1 y 2):
+
+| Mes | Rol | % provincia | PSI canal 2 | PSI score | Variables críticas | Prob. media | Tasa real | AUC | Captura top 10 % |
+|---|---|---|---|---|---|---|---|---|---|
+| 2024-09 | referencia | 37.2 | 0.001 | 0.004 | 0 | 0.331 | 0.149 | 0.721 | 0.207 |
+| 2024-10 | referencia | 38.0 | 0.001 | 0.007 | 0 | 0.312 | 0.125 | 0.699 | 0.267 |
+| 2024-11 | referencia | 38.8 | 0.001 | 0.005 | 0 | 0.339 | 0.158 | 0.735 | 0.290 |
+| 2024-12 | control | 37.8 | 0.001 | 0.006 | 0 | 0.330 | 0.151 | 0.727 | 0.249 |
+| 2025-01 | monitoreo | **67.3** | **0.210** | 0.009 | 1 | 0.338 | 0.164 | 0.747 | 0.244 |
+| 2025-02 | monitoreo | **63.4** | **0.260** | 0.013 | 2 | 0.316 | 0.151 | 0.736 | 0.265 |
+
+Lectura:
+
+- **Diciembre (control) no genera alertas:** el monitor no da falsas alarmas en un mes estable.
+- **Enero y febrero se detectan al puntuar**, sin esperar etiquetas: el % de provincia sube 29 y 25 pp, la prueba KS del canal 2 da p < 1e-40, y `FLAG_LIMA_PROVINCIA` y `NRO_ACCES_CANAL2_MENOS0` encabezan el ranking de PSI.
+- **El cambio no afecta al modelo:** el PSI del score sigue estable y el AUC de enero y febrero (0.75 y 0.74) no cae frente al control (0.73). Es una alerta de datos que se investiga, pero no cumple los criterios de reentrenamiento.
+- **El concept drift solo se ve con etiquetas.** Un cambio en la relación entre antigüedad y fuga, como el que la guía anuncia para marzo–abril (lote 3), no mueve las entradas: se detecta cuando llegan las etiquetas, con la tasa por rango de antigüedad y el AUC frente al control. El módulo ya lo calcula; falta correrlo cuando se publique el lote 3.
+- **Limitación:** el modelo usa conteos de requerimientos por `DICTAMEN`, que la guía sugiere excluir de los predictores. Se mantuvo el modelo fijo, como pide la prueba.
+
 ## 3. Model drift y concept drift: plan
 
 ### 3.1 Cuándo hay etiquetas
@@ -64,15 +97,18 @@ Los resultados se registran como un run `monitoreo_<codmes>` en el mismo experim
 
 ### 3.3 Criterios para reentrenar
 
-Se dispara un reentrenamiento si se cumple **cualquiera** de estas condiciones:
+Se dispara un reentrenamiento si se cumple **cualquiera** de estas condiciones. Los umbrales de desempeño se comparan contra un **período de control** etiquetado y estable, no contra el test: la prueba con lotes sintéticos (sección 2.1) mostró que el nivel de AUC y de captura cambia con la población, aunque el modelo no se degrade.
 
 | Condición | Umbral |
 |---|---|
-| Caída de desempeño | AUC de la cohorte < 0.786 (línea base − 0.05) **o** AUC < 0.70 (mínimo de validación) |
-| Caída en la métrica de negocio | Captura en el top 10 % < 32 % (80 % de la línea base de 40.1 %) |
-| Descalibración | Diferencia > 30 % entre la probabilidad media predicha y la tasa real |
+| Caída de desempeño | AUC del mes < AUC del control − 0.05 |
+| Caída en la métrica de negocio | Captura en el top 10 % < 80 % de la del control |
+| Concept drift | La tasa de fuga de un rango de antigüedad cambia ≥ 5 pp frente al control (rangos con ≥ 100 clientes) |
+| Descalibración | La razón probabilidad media / tasa real cambia > 30 % frente al control |
 | Data drift sostenido | PSI del score > 0.25 (crítico) **o** más de 3 variables en estado crítico durante 2 meses seguidos |
 | Mantenimiento preventivo | Cada 12 meses, aunque no se cumpla nada de lo anterior |
+
+La descalibración se mide como cambio y no como valor absoluto porque el `champion` sobrestima la probabilidad por diseño: LightGBM se entrenó con `is_unbalance: true`, que mejora el orden de los clientes pero infla las probabilidades (en los lotes sintéticos predice 33 % de fuga media frente a 15 % real). Para el negocio importa el orden; si se necesitara la probabilidad real, se calibraría el modelo (p. ej. con `CalibratedClassifierCV`).
 
 ### 3.4 Procedimiento de reentrenamiento
 
@@ -93,6 +129,6 @@ Se dispara un reentrenamiento si se cumple **cualquiera** de estas condiciones:
 
 ## 5. Mejoras futuras
 
-- **Alertas automáticas:** una alarma de CloudWatch + SNS que envíe un correo si el batch falla o si el PSI del score supera 0.25.
+- **Alertas automáticas:** `drift_lotes.py` ya publica en SNS las alertas críticas y escribe una línea `ALERTA_DRIFT` por alerta en CloudWatch. Falta extenderlo al batch mensual y crear una alarma si el batch falla.
 - **Reentrenamiento automático:** lanzar `train.yml` desde el batch cuando se cumpla un criterio de la sección 3.3, con promoción champion/challenger automática.
 - **Dashboard de drift:** evolución mensual del PSI y del desempeño por cohorte.
