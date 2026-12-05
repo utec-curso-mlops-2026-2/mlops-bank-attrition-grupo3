@@ -51,3 +51,44 @@ def drift_report(
             {"variable": c, "psi": psi, "estado": semaforo(psi, alerta, critico)}
         )
     return pd.DataFrame(filas).sort_values("psi", ascending=False, ignore_index=True)
+
+
+# --- Monitoreo con etiquetas y pruebas de entrada específicas ---------------
+
+
+def ks_test(ref, cur) -> tuple[float, float]:
+    """Kolmogórov-Smirnov de dos muestras: (estadístico, p-valor)."""
+    from scipy.stats import ks_2samp
+
+    res = ks_2samp(pd.Series(ref).dropna(), pd.Series(cur).dropna())
+    return float(res.statistic), float(res.pvalue)
+
+
+def porcentaje(serie, valor) -> float:
+    """Porcentaje (0–100) de filas iguales a `valor`."""
+    return float(100 * (pd.Series(serie) == valor).mean())
+
+
+def metricas_etiquetas(y, prob, top: float = 0.10) -> dict:
+    """Desempeño con etiquetas reales: tasa observada, prob. media, AUC y captura del top."""
+    from sklearn.metrics import roc_auc_score
+
+    df = pd.DataFrame({"y": np.asarray(y, dtype=float), "p": np.asarray(prob, dtype=float)})
+    df = df.dropna().sort_values("p", ascending=False, ignore_index=True)
+    k = max(1, int(round(len(df) * top)))
+    fugas = df["y"].sum()
+    return {
+        "n_etiquetas": len(df),
+        "tasa_real": float(df["y"].mean()),
+        "prob_media": float(df["p"].mean()),
+        "auc": float(roc_auc_score(df["y"], df["p"])) if df["y"].nunique() == 2 else float("nan"),
+        "captura_top10": float(df["y"].head(k).sum() / fugas) if fugas else float("nan"),
+    }
+
+
+def tasa_por_rango(valores, y, cortes: list, etiquetas: list) -> pd.DataFrame:
+    """Tasa de fuga observada y n por rango de una variable (los nulos van a 'sin dato')."""
+    rango = pd.cut(pd.Series(valores, dtype=float), cortes, labels=etiquetas)
+    rango = rango.cat.add_categories("sin dato").fillna("sin dato")
+    g = pd.Series(np.asarray(y, dtype=float), index=rango.index).groupby(rango, observed=False)
+    return pd.DataFrame({"tasa_real": g.mean(), "n": g.size()})
