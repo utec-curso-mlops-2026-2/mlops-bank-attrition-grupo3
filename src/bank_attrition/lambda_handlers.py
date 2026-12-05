@@ -33,10 +33,19 @@ def api_handler(event, context):
 
 
 def batch_handler(event, context):
-    """Recalcula las features de aplicación (OOT) desde S3 y ejecuta el scoring batch."""
+    """Recalcula las features de aplicación (OOT) desde S3 y ejecuta el scoring batch.
+
+    Con {"modo": "drift_lotes", "fecha_evaluacion": "YYYY-MM-DD"} ejecuta en su lugar la
+    prueba del monitor con los lotes sintéticos (ver drift_lotes.py).
+    """
     from bank_attrition import batch, features
 
     logger.info("Evento: %s", json.dumps(event, default=str))
+    if isinstance(event, dict) and event.get("modo") == "drift_lotes":
+        from bank_attrition import drift_lotes
+
+        res = drift_lotes.run(CONFIG_PATH, event.get("fecha_evaluacion"), event.get("alias"))
+        return {"status": "ok", "modo": "drift_lotes", **res}
     features_uri = features.run("oot", CONFIG_PATH)
     batch.run(CONFIG_PATH)
     return {"status": "ok", "features": features_uri}

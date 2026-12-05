@@ -45,6 +45,21 @@ monitoring:
   psi_alerta: 0.10
   psi_critico: 0.25
 
+# Prueba del monitor con los lotes sintéticos de drift (Kaggle v3, Guia_drift_attrition.docx).
+# Los libros Excel se copian tal cual a S3; cada uno trae las hojas Clientes, Requerimientos y Etiquetas.
+drift_lotes:
+  raw_path: s3://${MLOPS_DATA_BUCKET}/raw/drift_lotes
+  archivos: [Lote_1_Sep-Dic_2024.xlsx, Lote_2_Ene-Feb_2025.xlsx]
+  output_path: s3://${MLOPS_DATA_BUCKET}/monitoring/drift_lotes   # /<fecha_evaluacion>/
+  referencia: [202409, 202410, 202411]   # población de referencia para las entradas
+  control: 202412                        # mes estable contra el que se comparan las etiquetas
+  provincia: {variable: FLAG_LIMA_PROVINCIA, valor: Provincia, umbral_pp: 10}
+  canal2: NRO_ACCES_CANAL2_MENOS0
+  ks_pvalor: 0.01
+  antiguedad: {variable: ANTIGUEDAD, cortes: [-1, 0, 2, 5, 100], etiquetas: ["0", "1-2", "3-5", "6+"], umbral_pp: 5, min_n: 100}
+  caida_auc: 0.05                        # alerta si el AUC del mes cae más que esto vs. el control
+  caida_captura_rel: 0.20                # alerta si la captura del top 10 % cae más de 20 % vs. el control
+
 mlflow:
   model_name: workspace.bank_attrition.attrition_model
   min_auc_test: 0.70

@@ -177,6 +177,19 @@ aws lambda invoke --function-name bank-attrition-batch --cli-read-timeout 900 \
   --payload '{"origen":"manual"}' --cli-binary-format raw-in-base64-out salida.json
 ```
 
+**Prueba del monitor con lotes sintéticos de drift.** Los lotes de Kaggle (versión 3) se copian tal
+cual a `s3://<bucket>/raw/drift_lotes/`. El módulo puntúa cada mes con el `champion`, compara las
+entradas contra sep–nov 2024 y, con las etiquetas disponibles a la fecha indicada, el desempeño
+contra dic 2024. Detalle y resultados en [docs/monitoreo.md](docs/monitoreo.md#21-prueba-del-monitor-con-lotes-sintéticos).
+
+```bash
+python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-05-01
+# o en AWS, con la misma Lambda del batch:
+aws lambda invoke --function-name bank-attrition-batch --cli-read-timeout 900 \
+  --payload '{"modo":"drift_lotes","fecha_evaluacion":"2025-05-01"}' \
+  --cli-binary-format raw-in-base64-out salida.json
+```
+
 ### 5.4 Inferencia online (API)
 
 ```bash
