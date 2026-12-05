@@ -5,7 +5,7 @@
 # Es idempotente: se usa desde cd.yml y también a mano.
 #
 # Variables requeridas: IMAGE_URI, DATABRICKS_HOST, DATABRICKS_TOKEN, MLOPS_DATA_BUCKET
-# Opcionales: AWS_REGION (us-east-2), BATCH_CRON, BATCH_TZ
+# Opcionales: AWS_REGION (us-east-2), BATCH_CRON, BATCH_TZ, ALERTAS_SNS_TOPIC_ARN
 set -euo pipefail
 
 : "${IMAGE_URI:?Falta IMAGE_URI}"
@@ -18,6 +18,8 @@ BATCH_TZ="${BATCH_TZ:-America/Lima}"
 
 ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 LAMBDA_ROLE="arn:aws:iam::${ACCOUNT_ID}:role/bank-attrition-lambda-role"
+# Topic SNS de alertas de drift (lo usa drift_lotes.py); se crea una vez, ver infra/aws/README.md
+export ALERTAS_SNS_TOPIC_ARN="${ALERTAS_SNS_TOPIC_ARN:-arn:aws:sns:${AWS_REGION}:${ACCOUNT_ID}:bank-attrition-alertas-drift}"
 SCHEDULER_ROLE="arn:aws:iam::${ACCOUNT_ID}:role/bank-attrition-scheduler-role"
 API_FN=bank-attrition-api
 BATCH_FN=bank-attrition-batch
@@ -33,6 +35,7 @@ print(json.dumps({"Variables": {
     "MLFLOW_REGISTRY_URI": "databricks-uc",
     "MLFLOW_EXPERIMENT_NAME": "/Shared/utec-bank-attrition",
     "MLOPS_DATA_BUCKET": os.environ["MLOPS_DATA_BUCKET"],
+    "ALERTAS_SNS_TOPIC_ARN": os.environ["ALERTAS_SNS_TOPIC_ARN"],
 }}))
 EOF
 )

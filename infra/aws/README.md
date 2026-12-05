@@ -14,6 +14,7 @@ Cuenta personal del equipo (`484815418393`, región fija `us-east-2`).
 | Repositorio ECR | `bank-attrition-inferencia` | Imagen arm64 común para la API y el batch; conserva las últimas 5 |
 | Lambda | `bank-attrition-api` | API online (R8) con Function URL pública; 2 GB, 60 s |
 | Lambda | `bank-attrition-batch` | Recalcula las features OOT y ejecuta el scoring y el drift (R7/R9); 3 GB, 15 min |
+| Topic SNS | `bank-attrition-alertas-drift` | Correo con las alertas críticas de drift (`drift_lotes.py`); suscripción por email confirmada |
 | Schedule | `bank-attrition-batch-mensual` | `cron(0 6 1 * ? *)` en America/Lima: el día 1 de cada mes a las 06:00 |
 
 Los recursos de despliegue (Lambda, ECR, ECS, Scheduler, logs) usan el prefijo `bank-attrition-*`. Los permisos del rol están acotados a ese prefijo.
@@ -60,6 +61,17 @@ aws iam create-role --role-name github-actions-mlops \
 aws iam put-role-policy --role-name github-actions-mlops --policy-name mlops-ci-cd \
   --policy-document file://infra/aws/iam/github-actions-permissions.json
 ```
+
+### Alertas por correo (SNS)
+
+```bash
+T=$(aws sns create-topic --name bank-attrition-alertas-drift --query TopicArn --output text)
+aws sns subscribe --topic-arn $T --protocol email --notification-endpoint <correo>   # confirmar desde el correo
+aws iam put-role-policy --role-name bank-attrition-lambda-role --policy-name bank-attrition-lambda \
+  --policy-document file://infra/aws/iam/lambda-permissions.json   # incluye sns:Publish sobre el topic
+```
+
+`deploy.sh` pasa el ARN del topic a las Lambdas en `ALERTAS_SNS_TOPIC_ARN`. En local se exporta la misma variable antes de `python -m bank_attrition.drift_lotes`.
 
 ## Configuración en GitHub
 
