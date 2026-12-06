@@ -9,7 +9,13 @@ Puntúa cada mes de los lotes con el modelo del Registry (fijo) y genera dos tip
   de evaluación. Compara AUC, captura del top 10 % y la tasa de fuga por rango de antigüedad
   contra el mes de control (dic 2024), además de la prob. media frente a la tasa observada.
 
+El lote 3 (mar–abr 2025, concept drift) no se publicó. Con --simular-concept-drift se generan
+esos meses a partir de dic 2024: mismas entradas (clientes y requerimientos copiados con otro ID y
+corridos en el tiempo) y etiquetas con otra relación entre antigüedad y fuga. Es una simulación
+propia, marcada como tal en S3 y MLflow.
+
 Uso: python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-05-01
+     python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-06-01 --simular-concept-drift
 """
 
 import argparse
@@ -22,6 +28,7 @@ from datetime import date, timedelta
 from xml.etree import ElementTree as ET
 
 import mlflow
+import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 from mlflow.tracking import MlflowClient
@@ -126,6 +133,57 @@ def cargar_lotes(cfg_lotes: dict) -> tuple[dict, list]:
     return tablas, procedencia
 
 
+# --- Simulación de concept drift -------------------------------------------
+
+
+def sumar_meses(codmes: int, k: int) -> int:
+    """Suma k meses a un CODMES yyyymm (k puede ser negativo)."""
+    anio, mes = divmod(int(codmes), 100)
+    total = anio * 12 + mes - 1 + k
+    return (total // 12) * 100 + total % 12 + 1
+
+
+def simular_concept_drift(tablas: dict, scfg: dict, ant: dict, idc: str) -> tuple[dict, list]:
+    """Agrega meses simulados con las entradas del mes base y otra relación antigüedad–fuga.
+
+    - Clientes y requerimientos del mes base se copian con un ID nuevo y se corren en el tiempo,
+      así las features (y el PSI) quedan como en el mes base: no hay drift en las entradas.
+    - Las etiquetas parten de las reales del mes base; en los rangos de `tasa_fuga` se reemplazan
+      por Bernoulli(tasa), lo que cambia la relación entre antigüedad y fuga (concept drift).
+    - FECHA_DISPONIBLE = primer día de mes + 2, como en los lotes publicados.
+    """
+    rng = np.random.default_rng(scfg["semilla"])
+    cli, req, etq = tablas["Clientes"], tablas["Requerimientos"], tablas["Etiquetas"]
+    base = scfg["base"]
+    cli_b = cli[cli["CODMES"] == base]
+    ids_b = cli_b[idc].to_numpy()
+    req_b = req[req[idc].isin(ids_b)]
+    y_b = etq[etq["CODMES"] == base].set_index(idc)["ATTRITION"].reindex(ids_b).to_numpy()
+    rango = pd.cut(cli_b[ant["variable"]], ant["cortes"], labels=ant["etiquetas"]).astype(str)
+
+    nuevos = {"Clientes": [cli], "Requerimientos": [req], "Etiquetas": [etq]}
+    a, m = divmod(base, 100)
+    for i, mes in enumerate(scfg["meses"], start=1):
+        k = (mes // 100 - a) * 12 + mes % 100 - m
+        offset = scfg["offset_id"] * i
+        c = cli_b.assign(CODMES=mes)
+        c[idc] = c[idc] + offset
+        r = req_b.assign(CODMES=req_b["CODMES"].map(lambda x, k=k: sumar_meses(x, k)))
+        r[idc] = r[idc] + offset
+        y = y_b.astype(float).copy()
+        for rg, tasa in scfg["tasa_fuga"].items():
+            mask = (rango == str(rg)).to_numpy()
+            y[mask] = rng.random(mask.sum()) < tasa
+        disp = sumar_meses(mes, 2)
+        nuevos["Clientes"].append(c)
+        nuevos["Requerimientos"].append(r)
+        nuevos["Etiquetas"].append(pd.DataFrame({
+            idc: ids_b + offset, "CODMES": mes, "ATTRITION": y.astype(int),
+            "FECHA_DISPONIBLE": date(disp // 100, disp % 100, 1),
+        }))
+    return {k: pd.concat(v, ignore_index=True) for k, v in nuevos.items()}, list(scfg["meses"])
+
+
 # --- Evaluación --------------------------------------------------------------
 
 
@@ -143,7 +201,7 @@ def _alerta(alertas, mes, momento, tipo, valor, umbral, estado, detalle=""):
     )
 
 
-def evaluar(tablas: dict, cfg: dict, model, fecha_evaluacion: date) -> dict:
+def evaluar(tablas: dict, cfg: dict, model, fecha_evaluacion: date, simulados=()) -> dict:
     """Calcula el resumen mensual, el PSI por variable, la tasa por antigüedad y las alertas."""
     fcfg, lcfg, mon = cfg["features"], cfg["drift_lotes"], cfg["monitoring"]
     idc = cfg["data"]["id_col"]
@@ -182,7 +240,9 @@ def evaluar(tablas: dict, cfg: dict, model, fecha_evaluacion: date) -> dict:
         ks_stat, ks_p = ks_test(X_ref[canal2], X[m][canal2])
         fila = {
             "codmes": m,
-            "rol": "referencia" if m in ref else ("control" if m == lcfg["control"] else "monitoreo"),
+            "rol": "referencia" if m in ref else (
+                "control" if m == lcfg["control"] else ("simulado" if m in simulados else "monitoreo")
+            ),
             "n_clientes": len(ids[m]),
             "pct_provincia": round(pct_prov, 2),
             "delta_provincia_pp": round(pct_prov - pct_prov_ref, 2),
@@ -239,7 +299,8 @@ def evaluar(tablas: dict, cfg: dict, model, fecha_evaluacion: date) -> dict:
                         -lcfg["caida_auc"], "critico", f"AUC {f['auc']:.3f} vs {c['auc']:.3f}")
             if f["captura_top10"] < c["captura_top10"] * (1 - lcfg["caida_captura_rel"]):
                 _alerta(alertas, m, momento, "caida_captura_top10", f["captura_top10"],
-                        round(c["captura_top10"] * (1 - lcfg["caida_captura_rel"]), 4), "critico")
+                        round(c["captura_top10"] * (1 - lcfg["caida_captura_rel"]), 4), "critico",
+                        f"{f['captura_top10']:.1%} vs {c['captura_top10']:.1%}")
             t_m = validos[validos["codmes"] == m].set_index("rango")["tasa_real"]
             for rango, delta in ((t_m - t_ctrl) * 100).dropna().items():
                 if abs(delta) >= ant["umbral_pp"]:
@@ -257,7 +318,8 @@ def evaluar(tablas: dict, cfg: dict, model, fecha_evaluacion: date) -> dict:
     }
 
 
-def notificar(alertas: pd.DataFrame, fecha: date, topic_arn: str | None, client=None) -> bool:
+def notificar(alertas: pd.DataFrame, fecha: date, topic_arn: str | None, client=None,
+              simulacion: bool = False) -> bool:
     """Publica en SNS un resumen de las alertas críticas. No hace nada sin topic o sin críticas."""
     criticas = alertas[alertas["estado"] == "critico"]
     for _, a in criticas.iterrows():  # una línea por alerta para el metric filter de CloudWatch
@@ -273,14 +335,15 @@ def notificar(alertas: pd.DataFrame, fecha: date, topic_arn: str | None, client=
               for a in criticas.itertuples()]
     client.publish(
         TopicArn=topic_arn,
-        Subject=f"[bank-attrition] {len(criticas)} alertas críticas de drift ({fecha})",
+        Subject=f"[bank-attrition]{' [SIMULACIÓN]' if simulacion else ''} "
+                f"{len(criticas)} alertas críticas de drift ({fecha})",
         Message="Monitoreo de drift – alertas críticas\n\n" + "\n".join(lineas),
     )
     return True
 
 
 def run(config_path: str = "config/config.yaml", fecha_evaluacion: str | None = None,
-        alias: str | None = None) -> dict:
+        alias: str | None = None, simular: bool = False) -> dict:
     load_dotenv()
     cfg = load_config(config_path)
     lcfg = cfg["drift_lotes"]
@@ -291,9 +354,15 @@ def run(config_path: str = "config/config.yaml", fecha_evaluacion: str | None = 
     model = mlflow.pyfunc.load_model(f"models:/{model_name}@{alias}")
 
     tablas, procedencia = cargar_lotes(lcfg)
-    res = evaluar(tablas, cfg, model, fecha)
+    simulados = []
+    if simular:
+        tablas, simulados = simular_concept_drift(
+            tablas, lcfg["simulacion_concept_drift"], lcfg["antiguedad"], cfg["data"]["id_col"]
+        )
+    res = evaluar(tablas, cfg, model, fecha, simulados)
 
-    destino = data.join(lcfg["output_path"], fecha.isoformat())
+    sufijo = "_simulacion_concept_drift" if simular else ""
+    destino = data.join(lcfg["output_path"], fecha.isoformat() + sufijo)
     uris = {k: data.write_csv(df, data.join(destino, f"{k}.csv"))["uri"]
             for k, df in res.items() if not df.empty}
 
@@ -306,8 +375,9 @@ def run(config_path: str = "config/config.yaml", fecha_evaluacion: str | None = 
         "data_sha256": ";".join(p["sha256"] for p in procedencia),
         "data_s3_version_id": ";".join(str(p["version_id"]) for p in procedencia),
         "output_path": destino,
+        "simulacion": "concept_drift" if simular else "no",
     }
-    with mlflow.start_run(run_name=f"drift_lotes_{fecha.isoformat()}", tags=tags):
+    with mlflow.start_run(run_name=f"drift_lotes_{fecha.isoformat()}{sufijo}", tags=tags):
         mlflow.log_params({"model_name": model_name, "alias": alias,
                            "referencia": lcfg["referencia"], "control": lcfg["control"]})
         metricas = ["psi_score", "delta_provincia_pp", "psi_canal2", "ks_canal2",
@@ -325,7 +395,8 @@ def run(config_path: str = "config/config.yaml", fecha_evaluacion: str | None = 
             if not df.empty:
                 mlflow.log_text(df.to_csv(index=False), f"drift_lotes/{k}.csv")
 
-    enviado = notificar(res["alertas"], fecha, os.getenv("ALERTAS_SNS_TOPIC_ARN"))
+    enviado = notificar(res["alertas"], fecha, os.getenv("ALERTAS_SNS_TOPIC_ARN"),
+                        simulacion=simular)
     pd.set_option("display.width", 200)
     cols = [c for c in ["codmes", "rol", "pct_provincia", "delta_provincia_pp", "psi_canal2",
                         "psi_score", "n_vars_critico", "prob_media", "tasa_real", "auc",
@@ -342,5 +413,7 @@ if __name__ == "__main__":
     ap.add_argument("--config", default="config/config.yaml")
     ap.add_argument("--fecha-evaluacion", help="YYYY-MM-DD; solo usa etiquetas disponibles hasta esa fecha")
     ap.add_argument("--alias", help="alias del modelo en el Registry (por defecto, el del batch)")
+    ap.add_argument("--simular-concept-drift", action="store_true",
+                    help="agrega mar–abr 2025 simulados (el lote 3 no se publicó)")
     a = ap.parse_args()
-    run(a.config, a.fecha_evaluacion, a.alias)
+    run(a.config, a.fecha_evaluacion, a.alias, a.simular_concept_drift)

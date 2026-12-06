@@ -5,7 +5,13 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from bank_attrition.drift_lotes import excel_a_fecha, leer_xlsx, notificar
+from bank_attrition.drift_lotes import (
+    excel_a_fecha,
+    leer_xlsx,
+    notificar,
+    simular_concept_drift,
+    sumar_meses,
+)
 from bank_attrition.monitoring import ks_test, metricas_etiquetas, porcentaje, tasa_por_rango
 
 
@@ -90,3 +96,32 @@ def test_notificar_solo_con_criticas():
     assert "EDAD" not in sns.mensajes[0]["Message"]
     assert not notificar(al[al["estado"] == "alerta"], date(2025, 3, 1), "arn", _SNSFalso())
     assert not notificar(al, date(2025, 3, 1), None, _SNSFalso())
+
+
+def test_sumar_meses():
+    assert sumar_meses(202412, 3) == 202503
+    assert sumar_meses(202501, -2) == 202411
+
+
+def test_simular_concept_drift_mantiene_entradas_y_cambia_etiquetas():
+    n = 400
+    ant = np.array([0.0] * 200 + [8.0] * 200)
+    cli = pd.DataFrame({"ID": np.arange(n), "CODMES": 202412, "ANTIGUEDAD": ant})
+    req = pd.DataFrame({"ID": [0, 1], "CODMES": [202412, 202410], "DICTAMEN": ["NO PROCEDE"] * 2})
+    etq = pd.DataFrame({"ID": np.arange(n), "CODMES": 202412,
+                        "ATTRITION": np.r_[np.ones(200), np.zeros(200)].astype(int),
+                        "FECHA_DISPONIBLE": date(2025, 2, 1)})
+    ant_cfg = {"variable": "ANTIGUEDAD", "cortes": [-1, 0, 2, 5, 100],
+               "etiquetas": ["0", "1-2", "3-5", "6+"]}
+    scfg = {"base": 202412, "meses": [202503], "tasa_fuga": {"0": 0.0, "6+": 1.0},
+            "offset_id": 1000, "semilla": 0}
+    t, meses = simular_concept_drift(
+        {"Clientes": cli, "Requerimientos": req, "Etiquetas": etq}, scfg, ant_cfg, "ID")
+    assert meses == [202503]
+    sim = t["Clientes"][t["Clientes"]["CODMES"] == 202503]
+    assert sim["ID"].min() == 1000 and sim["ANTIGUEDAD"].tolist() == ant.tolist()
+    r = t["Requerimientos"][t["Requerimientos"]["ID"] >= 1000]
+    assert sorted(r["CODMES"]) == [202501, 202503]  # corridos 3 meses
+    e = t["Etiquetas"][t["Etiquetas"]["CODMES"] == 202503]
+    assert e["ATTRITION"].head(200).sum() == 0 and e["ATTRITION"].tail(200).sum() == 200
+    assert (e["FECHA_DISPONIBLE"] == date(2025, 5, 1)).all()

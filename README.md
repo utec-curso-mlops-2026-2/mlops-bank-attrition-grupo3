@@ -184,6 +184,8 @@ contra dic 2024. Detalle y resultados en [docs/monitoreo.md](docs/monitoreo.md#2
 
 ```bash
 python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-05-01
+# concept drift simulado para mar–abr 2025 (el lote 3 no se publicó):
+python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-06-01 --simular-concept-drift
 # o en AWS, con la misma Lambda del batch:
 aws lambda invoke --function-name bank-attrition-batch --cli-read-timeout 900 \
   --payload '{"modo":"drift_lotes","fecha_evaluacion":"2025-05-01"}' \
