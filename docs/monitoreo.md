@@ -73,8 +73,40 @@ Lectura:
 - **Diciembre (control) no genera alertas:** el monitor no da falsas alarmas en un mes estable.
 - **Enero y febrero se detectan al puntuar**, sin esperar etiquetas: el % de provincia sube 29 y 25 pp, la prueba KS del canal 2 da p < 1e-40, y `FLAG_LIMA_PROVINCIA` y `NRO_ACCES_CANAL2_MENOS0` encabezan el ranking de PSI.
 - **El cambio no afecta al modelo:** el PSI del score sigue estable y el AUC de enero y febrero (0.75 y 0.74) no cae frente al control (0.73). Es una alerta de datos que se investiga, pero no cumple los criterios de reentrenamiento.
-- **El concept drift solo se ve con etiquetas.** Un cambio en la relación entre antigüedad y fuga, como el que la guía anuncia para marzo–abril (lote 3), no mueve las entradas: se detecta cuando llegan las etiquetas, con la tasa por rango de antigüedad y el AUC frente al control. El módulo ya lo calcula; falta correrlo cuando se publique el lote 3.
+- **El concept drift solo se ve con etiquetas.** Un cambio en la relación entre antigüedad y fuga, como el que la guía anuncia para marzo–abril, no mueve las entradas: se detecta cuando llegan las etiquetas, con la tasa por rango de antigüedad y el AUC frente al control. Los docentes confirmaron que ese tercer lote no se publicará, así que el caso se probó con una simulación propia (sección 2.2).
 - **Limitación:** el modelo usa conteos de requerimientos por `DICTAMEN`, que la guía sugiere excluir de los predictores. Se mantuvo el modelo fijo, como pide la prueba.
+
+### 2.2 Simulación propia de concept drift (marzo–abril 2025)
+
+Como el lote de marzo–abril no se publicó, `drift_lotes.py --simular-concept-drift` lo genera a partir de diciembre 2024 (parámetros en `config.yaml`, sección `drift_lotes.simulacion_concept_drift`, semilla fija):
+
+- **Entradas sin cambios:** los clientes y requerimientos de diciembre se copian con un ID nuevo y se corren 3 y 4 meses en el tiempo. Las features quedan idénticas a las de diciembre.
+- **Relación antigüedad–fuga invertida:** en las etiquetas, los clientes con antigüedad 0 pasan a fugar con probabilidad 10 % (en diciembre, 23 %) y los de 6 años o más, con 30 % (en diciembre, 5 %). El resto conserva sus etiquetas reales.
+- Las etiquetas llegan dos meses después (marzo el 2025-05-01, abril el 2025-06-01). Todo queda marcado como simulación: carpeta `monitoring/drift_lotes/<fecha>_simulacion_concept_drift/`, run `drift_lotes_<fecha>_simulacion_concept_drift` con el tag `simulacion=concept_drift` y asunto del correo con `[SIMULACIÓN]`.
+
+```bash
+python -m bank_attrition.drift_lotes --fecha-evaluacion 2025-06-01 --simular-concept-drift
+```
+
+**Resultado** (champion v2):
+
+| Mes | Rol | PSI score | Variables críticas | Tasa real | AUC | Captura top 10 % | Alertas |
+|---|---|---|---|---|---|---|---|
+| 2024-12 | control | 0.006 | 0 | 0.151 | 0.727 | 0.249 | — |
+| 2025-03 | simulado | 0.006 | 0 | 0.131 | **0.449** | **0.064** | 4, todas con etiquetas |
+| 2025-04 | simulado | 0.006 | 0 | 0.130 | **0.421** | **0.045** | 4, todas con etiquetas |
+
+- **Al puntuar no hay ninguna alerta:** las entradas son las de diciembre, así que el PSI y el % de provincia no cambian. Es el punto ciego del data drift.
+- **Con etiquetas saltan todas:** caída del AUC (−0.28 y −0.31), caída de la captura del top 10 % y cambio de la tasa por antigüedad (rango 0: 9 % vs 23 %; rango 6+: 32 % vs 5 %). Según la sección 3.3, corresponde reentrenar.
+- La simulación es extrema a propósito (invierte la relación), para mostrar con claridad qué alertas necesitan esperar las etiquetas.
+
+**Resumen de la prueba:**
+
+| Escenario | Detectado al puntuar | Detectado con etiquetas |
+|---|---|---|
+| Dic 2024, control | No hay alertas (correcto) | No hay alertas (correcto) |
+| Ene–feb 2025, cambio en las entradas | Sí: % provincia, KS canal 2, PSI | Sin caída de desempeño: no se reentrena |
+| Mar–abr 2025, concept drift (simulado) | No: las entradas no cambian | Sí: AUC, captura y tasa por antigüedad |
 
 ## 3. Model drift y concept drift: plan
 

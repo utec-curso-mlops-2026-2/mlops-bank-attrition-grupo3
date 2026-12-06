@@ -44,7 +44,8 @@ def batch_handler(event, context):
     if isinstance(event, dict) and event.get("modo") == "drift_lotes":
         from bank_attrition import drift_lotes
 
-        res = drift_lotes.run(CONFIG_PATH, event.get("fecha_evaluacion"), event.get("alias"))
+        res = drift_lotes.run(CONFIG_PATH, event.get("fecha_evaluacion"), event.get("alias"),
+                             bool(event.get("simular_concept_drift")))
         return {"status": "ok", "modo": "drift_lotes", **res}
     features_uri = features.run("oot", CONFIG_PATH)
     batch.run(CONFIG_PATH)
