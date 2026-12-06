@@ -59,6 +59,13 @@ drift_lotes:
   antiguedad: {variable: ANTIGUEDAD, cortes: [-1, 0, 2, 5, 100], etiquetas: ["0", "1-2", "3-5", "6+"], umbral_pp: 5, min_n: 100}
   caida_auc: 0.05                        # alerta si el AUC del mes cae más que esto vs. el control
   caida_captura_rel: 0.20                # alerta si la captura del top 10 % cae más de 20 % vs. el control
+  # El lote 3 (mar–abr 2025) no se publicó: simulación propia de concept drift a partir de dic 2024.
+  simulacion_concept_drift:
+    base: 202412
+    meses: [202503, 202504]
+    tasa_fuga: {"0": 0.10, "6+": 0.30}    # dic: ~22 % y ~6 %; se invierte la relación con la antigüedad
+    offset_id: 100000000                  # los clientes copiados reciben ID + offset × i
+    semilla: 42
 
 mlflow:
   model_name: workspace.bank_attrition.attrition_model
