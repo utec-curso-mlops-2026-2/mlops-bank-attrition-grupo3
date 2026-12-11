@@ -357,3 +357,4 @@ documentación, resolver errores de configuración, agilizar la escritura de scr
 despliegue en AWS y GitHub Actions, y revisar la redacción de la documentación. Las decisiones de
 diseño, la validación de resultados y las pruebas de cada componente estuvieron a cargo del equipo,
 y todos los integrantes pueden explicar y defender la solución entregada.
+
